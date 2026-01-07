@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SONAGED - Dimensionnement Technique</title>
+    
+    <!-- Leaflet & FontAwesome -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- LAYOUT --- */
+        body { margin: 0; padding: 0; display: flex; height: 100vh; font-family: 'Inter', sans-serif; background: #f8fafc; overflow: hidden; }
+        
+        #sidebar { 
+            width: 400px; 
+            height: 100%; 
+            background: #fff; 
+            box-shadow: 4px 0 20px rgba(0,0,0,0.05); 
+            z-index: 1000; 
+            display: flex; 
+            flex-direction: column;
+            overflow-y: auto;
+            flex-shrink: 0;
+            border-right: 1px solid #e2e8f0;
+        }
+
+        #map { flex: 1; height: 100%; }
+
+        /* --- DESIGN SIDEBAR --- */
+        #empty-state { padding: 50px 20px; text-align: center; color: #94a3b8; margin-top: 100px; }
+        .empty-icon { font-size: 48px; margin-bottom: 20px; color: #cbd5e1; }
+
+        #client-content { display: none; }
+
+        /* Header Technique */
+        .header-tech {
+            background: #0f172a; /* Bleu nuit très technique */
+            color: white;
+            padding: 25px;
+            border-bottom: 4px solid #22c55e; /* Vert SONAGED */
+        }
+        .tech-id { font-size: 11px; text-transform: uppercase; color: #94a3b8; letter-spacing: 1px; margin-bottom: 5px; }
+        .client-name { font-size: 20px; font-weight: 700; margin: 0; line-height: 1.3; }
+        .client-type { font-size: 13px; color: #cbd5e1; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+
+        /* Conteneur Info */
+        .info-container { padding: 25px; }
+
+        /* Section Titre */
+        .section-label { 
+            font-size: 11px; 
+            text-transform: uppercase; 
+            font-weight: 700; 
+            color: #64748b; 
+            margin-bottom: 12px; 
+            display: block; 
+            letter-spacing: 0.5px;
+        }
+
+        /* Tags de Flux (Déchets) */
+        .flux-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 25px; }
+        .flux-tag {
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .flux-tag i { color: #22c55e; } /* Icône verte */
+
+        /* Encadré Dimensionnement */
+        .dim-card {
+            background: #f0fdf4; /* Fond vert très clair */
+            border: 1px dashed #16a34a;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+        }
+        .dim-title { color: #15803d; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+        .dim-content { font-size: 14px; font-weight: 600; color: #1e293b; line-height: 1.5; }
+
+        /* Données Clés (Commune, Potentiel) */
+        .kpi-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .kpi-box { background: #fff; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; }
+        .kpi-label { font-size: 10px; color: #64748b; text-transform: uppercase; display: block; margin-bottom: 4px; }
+        .kpi-value { font-size: 13px; font-weight: 700; color: #0f172a; }
+        
+        /* Badges Potentiel */
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; color: white; }
+        .bg-red { background: #ef4444; }
+        .bg-orange { background: #f97316; }
+        .bg-purple { background: #a855f7; }
+        .bg-blue { background: #3b82f6; }
+
+    </style>
+</head>
+<body>
+
+<!-- SIDEBAR GAUCHE -->
+<div id="sidebar">
+    <div id="empty-state">
+        <i class="fa-solid fa-clipboard-list empty-icon"></i>
+        <h3>Pré-Dimensionnement</h3>
+        <p>Sélectionnez un point pour afficher l'analyse technique des flux et besoins.</p>
+    </div>
+
+    <div id="client-content">
+        <div class="header-tech">
+            <div class="tech-id">SITE #<span id="d-id">00</span></div>
+            <h1 class="client-name" id="d-nom">Nom du Site</h1>
+            <div class="client-type"><i class="fa-solid fa-industry"></i> <span id="d-type">Activité</span></div>
+        </div>
+
+        <div class="info-container">
+            <!-- KPIs -->
+            <div class="kpi-row">
+                <div class="kpi-box">
+                    <span class="kpi-label">Localisation</span>
+                    <span class="kpi-value"><i class="fa-solid fa-location-dot"></i> <span id="d-commune">-</span></span>
+                </div>
+                <div class="kpi-box">
+                    <span class="kpi-label">Gisement Estimé</span>
+                    <span class="kpi-value" id="d-potentiel">-</span>
+                </div>
+            </div>
+
+            <!-- ANALYSE DES FLUX -->
+            <span class="section-label">Flux à Collecter (Tri)</span>
+            <div class="flux-grid" id="flux-container">
+                <!-- Généré par JS -->
+            </div>
+
+            <!-- PRÉ-DIMENSIONNEMENT -->
+            <span class="section-label">Besoin Matériel (Estimation)</span>
+            <div class="dim-card">
+                <div class="dim-title"><i class="fa-solid fa-truck-ramp-box"></i> Préconisation Technique</div>
+                <div class="dim-content" id="d-materiel">
+                    Analyse en cours...
+                </div>
+            </div>
+
+            <button onclick="resetView()" style="width:100%; padding:12px; border:1px solid #cbd5e1; background:white; color:#475569; border-radius:6px; cursor:pointer; font-weight:600;">Fermer la fiche</button>
+        </div>
+    </div>
+</div>
+
+<!-- CARTE DROITE -->
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    // --- DONNÉES INTÉGRÉES (Copiées de votre prompt) ---
+    const rawData = {
+      "type": "FeatureCollection",
+      "features": [
+        { "type": "Feature", "properties": { "N°": 1, "Nom": "KFC 1st Lady Corniche", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.469308, 14.687154] } },
+        { "type": "Feature", "properties": { "N°": 2, "Nom": "KFC Sedima HQ", "Type": "Fast-food", "Commune": "Rufisque", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.285774, 14.750627] } },
+        { "type": "Feature", "properties": { "N°": 3, "Nom": "KFC Autoroute", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.41846, 14.745207] } },
+        { "type": "Feature", "properties": { "N°": 4, "Nom": "KFC TotalEnergies Autoroute", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.418781, 14.745221] } },
+        { "type": "Feature", "properties": { "N°": 5, "Nom": "KFC ELAN Guédiawaye", "Type": "Fast-food", "Commune": "Guédiawaye", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.403733, 14.772721] } },
+        { "type": "Feature", "properties": { "N°": 6, "Nom": "KFC Mermoz", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.476497, 14.711898] } },
+        { "type": "Feature", "properties": { "N°": 7, "Nom": "KFC Almadies", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.509633, 14.738742] } },
+        { "type": "Feature", "properties": { "N°": 8, "Nom": "KFC Diamalaye Yoff", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.466696, 14.753491] } },
+        { "type": "Feature", "properties": { "N°": 9, "Nom": "Auchan Keur Massar", "Type": "Supermarché", "Commune": "Keur Massar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.309271, 14.766668] } },
+        { "type": "Feature", "properties": { "N°": 10, "Nom": "Auchan Zac Mbao", "Type": "Supermarché", "Commune": "Rufisque Ouest", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.288646, 14.742305] } },
+        { "type": "Feature", "properties": { "N°": 11, "Nom": "Auchan Rufisque", "Type": "Supermarché", "Commune": "Rufisque", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.256031, 14.732527] } },
+        { "type": "Feature", "properties": { "N°": 12, "Nom": "Auchan Pikine", "Type": "Supermarché", "Commune": "Pikine", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.391557, 14.753643] } },
+        { "type": "Feature", "properties": { "N°": 13, "Nom": "Auchan Hypermarché Mermoz", "Type": "Hypermarché", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.476184, 14.711656] } },
+        { "type": "Feature", "properties": { "N°": 14, "Nom": "Auchan Soprim", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.434537, 14.752836] } },
+        { "type": "Feature", "properties": { "N°": 15, "Nom": "Auchan Maristes", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.436247, 14.737579] } },
+        { "type": "Feature", "properties": { "N°": 16, "Nom": "Restaurant Le Lagon 1", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.428519, 14.667679] } },
+        { "type": "Feature", "properties": { "N°": 17, "Nom": "Le Cabanon Dakar", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.51698, 14.739076] } },
+        { "type": "Feature", "properties": { "N°": 18, "Nom": "Restaurant La Terrasse", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.466211, 14.676373] } },
+        { "type": "Feature", "properties": { "N°": 19, "Nom": "Restaurant Le Carré Dakar", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.522516, 14.74098] } },
+        { "type": "Feature", "properties": { "N°": 20, "Nom": "Exotik Beach", "Type": "Restaurant / plage", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.517929, 14.739759] } },
+        { "type": "Feature", "properties": { "N°": 21, "Nom": "La Playa", "Type": "Restaurant / lounge", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.451102, 14.673552] } },
+        { "type": "Feature", "properties": { "N°": 22, "Nom": "La Brioche Dorée Keur Massar", "Type": "Boulangerie", "Commune": "Keur Massar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.31862, 14.775464] } },
+        { "type": "Feature", "properties": { "N°": 23, "Nom": "La Brioche Dorée Zac Mbao", "Type": "Fast-food", "Commune": "Mbao", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.299431, 14.737764] } },
+        { "type": "Feature", "properties": { "N°": 24, "Nom": "La Brioche Dorée Almadies II", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.511427, 14.743507] } },
+        { "type": "Feature", "properties": { "N°": 25, "Nom": "La Brioche Dorée Jaxaaye", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.284513, 14.754053] } },
+        { "type": "Feature", "properties": { "N°": 26, "Nom": "La Brioche Dorée Guédiawaye", "Type": "Boulangerie", "Commune": "Guédiawaye", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.389105, 14.7694] } },
+        { "type": "Feature", "properties": { "N°": 27, "Nom": "La Brioche Dorée Pikine Icotaf", "Type": "Fast-food", "Commune": "Pikine", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.398016, 14.747568] } },
+        { "type": "Feature", "properties": { "N°": 28, "Nom": "La Brioche Dorée Parc. Assainies", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.442847, 14.749116] } },
+        { "type": "Feature", "properties": { "N°": 29, "Nom": "La Brioche Dorée Maristes", "Type": "Boulangerie", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.43537, 14.731352] } },
+        { "type": "Feature", "properties": { "N°": 30, "Nom": "Planet Takos", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.448004, 14.760266] } },
+        { "type": "Feature", "properties": { "N°": 31, "Nom": "Planet Kebab", "Type": "Restauration rapide", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.437245, 14.667729] } },
+        { "type": "Feature", "properties": { "N°": 32, "Nom": "Planet Food", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.455618, 14.704926] } },
+        { "type": "Feature", "properties": { "N°": 33, "Nom": "Planet Kebab Almadies", "Type": "Restauration rapide", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.509558, 14.738607] } },
+        { "type": "Feature", "properties": { "N°": 34, "Nom": "Planete Food Rue 10", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.455618, 14.704926] } },
+        { "type": "Feature", "properties": { "N°": 35, "Nom": "Planet Kebab AIBD", "Type": "Restauration rapide", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.067521, 14.670619] } },
+        { "type": "Feature", "properties": { "N°": 36, "Nom": "Planet Pizza and Tacos", "Type": "Fast-food", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.511924, 14.743304] } },
+        { "type": "Feature", "properties": { "N°": 37, "Nom": "Casino du Port", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.426413, 14.671939] } },
+        { "type": "Feature", "properties": { "N°": 38, "Nom": "Casino du Cap Vert", "Type": "Hôtel 3* + Casino", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.502718, 14.751058] } },
+        { "type": "Feature", "properties": { "N°": 39, "Nom": "Casino Supermarket", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.429661, 14.669575] } },
+        { "type": "Feature", "properties": { "N°": 40, "Nom": "CASINO Sénégal", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.511072, 14.741109] } },
+        { "type": "Feature", "properties": { "N°": 41, "Nom": "Casino Plaza", "Type": "Centre commercial", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.474678, 14.693085] } },
+        { "type": "Feature", "properties": { "N°": 42, "Nom": "Casino Maristes", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.437132, 14.726886] } },
+        { "type": "Feature", "properties": { "N°": 43, "Nom": "Super U", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.453728, 14.685595] } },
+        { "type": "Feature", "properties": { "N°": 44, "Nom": "Star Casino", "Type": "Supermarché", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.511072, 14.741109] } },
+        { "type": "Feature", "properties": { "N°": 45, "Nom": "Hôtel Terrou-Bi", "Type": "Hôtel 5*", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 2 }, "geometry": { "type": "Point", "coordinates": [-17.466436, 14.676974] } },
+        { "type": "Feature", "properties": { "N°": 46, "Nom": "Sea Plaza", "Type": "Centre commercial", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.474224, 14.693435] } },
+        { "type": "Feature", "properties": { "N°": 47, "Nom": "Dakar Night Food", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.509146, 14.736482] } },
+        { "type": "Feature", "properties": { "N°": 48, "Nom": "La Plage Dakar", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.520495, 14.740761] } },
+        { "type": "Feature", "properties": { "N°": 49, "Nom": "Le Cabanon Dakar II", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.51698, 14.739076] } },
+        { "type": "Feature", "properties": { "N°": 50, "Nom": "Restaurant Le Carré Dakar II", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.522516, 14.74098] } },
+        { "type": "Feature", "properties": { "N°": 51, "Nom": "Restaurant Dakar", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.428519, 14.667679] } },
+        { "type": "Feature", "properties": { "N°": 52, "Nom": "Chez Fatou", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.521393, 14.740928] } },
+        { "type": "Feature", "properties": { "N°": 53, "Nom": "Resto La Pointe des Almadies", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.52805, 14.745463] } },
+        { "type": "Feature", "properties": { "N°": 54, "Nom": "Exotik Beach II", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.517929, 14.739759] } },
+        { "type": "Feature", "properties": { "N°": 55, "Nom": "Restaurant Le Lagon 1-II", "Type": "Restaurant", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 1 }, "geometry": { "type": "Point", "coordinates": [-17.428519, 14.667679] } },
+        { "type": "Feature", "properties": { "N°": 56, "Nom": "Hôtel Terrou-Bi Dakar (Grand)", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.466436, 14.676974] } },
+        { "type": "Feature", "properties": { "N°": 57, "Nom": "Pullman Dakar Teranga", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.43103, 14.667666] } },
+        { "type": "Feature", "properties": { "N°": 58, "Nom": "L’Adresse Dakar", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.515741, 14.741505] } },
+        { "type": "Feature", "properties": { "N°": 59, "Nom": "Noom Hotel Sea Plaza", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.47364, 14.695051] } },
+        { "type": "Feature", "properties": { "N°": 60, "Nom": "Hôtel Ô Panoramic by CORA", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "MOYEN", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.469196, 14.72524] } },
+        { "type": "Feature", "properties": { "N°": 61, "Nom": "Hôtel La Madrague", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.510511, 14.749972] } },
+        { "type": "Feature", "properties": { "N°": 62, "Nom": "Onomo Hotel Dakar", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.48567, 14.756659] } },
+        { "type": "Feature", "properties": { "N°": 63, "Nom": "King Fahd Palace", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.523832, 14.74501] } },
+        { "type": "Feature", "properties": { "N°": 64, "Nom": "Hôtel Jardin Savana Dakar", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.431644, 14.653975] } },
+        { "type": "Feature", "properties": { "N°": 65, "Nom": "Hôtel Novotel Dakar", "Type": "Hôtel", "Commune": "Dakar", "Potentiel": "TRÈS ÉLEVÉ", "Priorite": 0 }, "geometry": { "type": "Point", "coordinates": [-17.426802, 14.668724] } }
+      ]
+    };
+
+    // --- CARTE ---
+    const map = L.map('map').setView([14.7167, -17.4677], 13);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+    let selectedMarker = null;
+
+    // --- ANALYSE TECHNIQUE (COEUR DU SYSTÈME) ---
+    // Cette fonction définit les FLUX (Quels déchets ?) et le MATÉRIEL (Quels bacs ?)
+    function analyzeTechnicalProfile(props) {
+        const type = (props.Type || "").toUpperCase();
+        const nom = (props.Nom || "").toUpperCase();
+        const pot = (props.Potentiel || "").toUpperCase();
+
+        // Valeurs par défaut (DIB Standard)
+        let flux = [
+            { name: "DIB (Tout venant)", icon: "fa-trash" }
+        ];
+        let materiel = "Dotation standard : Bacs 240L ou 660L selon fréquence.";
+        let color = "bg-blue";
+
+        // --- RÈGLES MÉTIER PAR ACTIVITÉ ---
+
+        // 1. FAST FOOD / RESTAURATION (KFC, etc.)
+        if (nom.includes("KFC") || type.includes("FAST") || type.includes("RESTAURANT") || type.includes("BOULANGERIE")) {
+            flux = [
+                { name: "Huiles Usagées", icon: "fa-droplet" },
+                { name: "Organique (Restes)", icon: "fa-apple-whole" },
+                { name: "Emballages Gras", icon: "fa-box-open" },
+                { name: "Plastiques", icon: "fa-bottle-water" }
+            ];
+            materiel = "<strong>Zone Humide :</strong> Bacs Bio étanches + Fûts Huile.<br><strong>Zone Sèche :</strong> Bacs 660L pour emballages + DIB.";
+            color = nom.includes("KFC") ? "bg-red" : "bg-orange";
+        } 
+        
+        // 2. RETAIL / SUPERMARCHÉS (Auchan, Casino)
+        else if (type.includes("SUPERMARCHÉ") || type.includes("HYPER") || nom.includes("AUCHAN")) {
+            flux = [
+                { name: "Cartons (Gros volume)", icon: "fa-box" },
+                { name: "Plastiques (Films)", icon: "fa-layer-group" },
+                { name: "Invendus (Organique)", icon: "fa-carrot" },
+                { name: "DIB", icon: "fa-trash-can" }
+            ];
+            materiel = "<strong>Gisement Carton :</strong> Préconisation d'une Presse à Balle verticale.<br><strong>Déchets Généraux :</strong> Compacteur monobloc ou Bennes 10m³.";
+            color = "bg-red"; // Auchan Rouge
+        }
+
+        // 3. HÔTELLERIE
+        else if (type.includes("HÔTEL") || type.includes("HOTEL")) {
+            flux = [
+                { name: "Verre (Bar/Resto)", icon: "fa-wine-bottle" },
+                { name: "Papier/Carton", icon: "fa-newspaper" },
+                { name: "Organique Cuisine", icon: "fa-utensils" },
+                { name: "DIB Chambres", icon: "fa-bed" }
+            ];
+            materiel = "Mise en place d'<strong>Ilots de Tri</strong> pour le personnel.<br>Locaux poubelles : Bacs verre spécifiques + Bennes DIB.";
+            color = "bg-purple";
+        }
+
+        // 4. CENTRES COMMERCIAUX
+        else if (type.includes("CENTRE COMMERCIAL") || type.includes("PLAZA")) {
+             flux = [
+                { name: "Cartons Commerces", icon: "fa-box" },
+                { name: "DIB Food-court", icon: "fa-burger" },
+                { name: "Nettoyage Sol", icon: "fa-broom" }
+            ];
+            materiel = "Site à fort volume. Prévoir <strong>Compacteur à poste fixe</strong> + Rotation de bennes quotidienne.";
+            color = "bg-purple";
+        }
+
+        return { flux, materiel, color };
+    }
+
+
+    // --- AFFICHAGE SIDEBAR ---
+    function updateSidebar(props) {
+        const techData = analyzeTechnicalProfile(props);
+        
+        // Infos ID
+        document.getElementById('d-id').innerText = (props["N°"] || "0").toString().padStart(2, '0');
+        document.getElementById('d-nom').innerText = props.Nom;
+        document.getElementById('d-type').innerText = props.Type;
+        document.getElementById('d-commune').innerText = props.Commune;
+        
+        // Badge Potentiel Coloré
+        const potBadge = document.getElementById('d-potentiel');
+        potBadge.innerText = props.Potentiel;
+        potBadge.className = "kpi-value badge " + techData.color;
+
+        // Génération des TAGS FLUX
+        const fluxContainer = document.getElementById('flux-container');
+        fluxContainer.innerHTML = ""; // Vider
+        techData.flux.forEach(f => {
+            const tag = document.createElement('div');
+            tag.className = "flux-tag";
+            tag.innerHTML = `<i class="fa-solid ${f.icon}"></i> ${f.name}`;
+            fluxContainer.appendChild(tag);
+        });
+
+        // Texte Dimensionnement
+        document.getElementById('d-materiel').innerHTML = techData.materiel;
+
+        // Afficher
+        document.getElementById('empty-state').style.display = 'none';
+        document.getElementById('client-content').style.display = 'block';
+    }
+
+    function resetView() {
+        document.getElementById('empty-state').style.display = 'block';
+        document.getElementById('client-content').style.display = 'none';
+        if(selectedMarker) {
+            selectedMarker.setStyle({ color: "#fff", weight: 2 });
+            map.closePopup();
+        }
+    }
+
+
+    // --- CHARGEMENT ---
+    // On utilise directement rawData ici au lieu de fetch pour que ça marche direct pour toi
+    const dataLayer = L.geoJSON(rawData, {
+        pointToLayer: (feature, latlng) => {
+            const tech = analyzeTechnicalProfile(feature.properties);
+            let colorCode = "#3b82f6";
+            if (tech.color === "bg-red") colorCode = "#ef4444";
+            if (tech.color === "bg-purple") colorCode = "#a855f7";
+            if (tech.color === "bg-orange") colorCode = "#f97316";
+
+            return L.circleMarker(latlng, {
+                radius: 8,
+                fillColor: colorCode,
+                color: "#fff",
+                weight: 2,
+                fillOpacity: 0.9
+            });
+        },
+        onEachFeature: (feature, layer) => {
+            layer.on('click', () => {
+                map.setView(layer.getLatLng(), 16);
+                updateSidebar(feature.properties);
+                
+                if (selectedMarker) selectedMarker.setStyle({ color: "#fff", weight: 2 });
+                layer.setStyle({ color: "#000", weight: 4 });
+                selectedMarker = layer;
+            });
+        }
+    }).addTo(map);
+
+    // Zoomer sur l'ensemble
+    map.fitBounds(dataLayer.getBounds(), { padding: [50, 50] });
+
+</script>
+</body>
+</html>
